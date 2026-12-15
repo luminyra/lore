@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format
+is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `Index` with `Upsert`, `Delete`, `DeleteScope`, `SetAccess`, `Get`, `Purge` and `Search`: keyword, vector and hybrid search with reciprocal rank fusion, filters by namespace (with `/*` prefixes), owner, metadata and creation time, relevance or newest-first order, and paging.
+- Access control on every query: a document is visible to its owner, to holders of one of its access labels, or to everyone with `Public`, checked in the same read that finds candidates and again in Go; label changes apply to the next search.
+- `Tokenize` and `Terms`: a dictionary-free tokenizer with case and Latin diacritic folding, full-width normalization, English plural reduction, and unigrams plus bigrams for Han, Hiragana, Katakana and Hangul.
+- `Chunker`: paragraph- and sentence-aware chunking, including CJK punctuation, with overlap.
+- Snippets with highlighted matches as byte ranges and, through `Snippet.UTF16`, UTF-16 ranges.
+- `Embedder` and `EmbedFunc`, with batching, dimension checks and unit normalization; changing `Options.EmbedderID` or the chunker re-embeds on the next upsert, and metadata-only upserts skip chunking and embedding.
+- `PostgresStore` on cask: a `tsvector` of lore's own terms with a GIN index, ranked by `ts_rank`; vectors in pgvector (with HNSW when sized, iterative scans on pgvector 0.8+) or as `bytea` compared exactly; idempotent, concurrency-safe `Migrate` and `Schema`.
+- `MemStore`, an in-memory store with BM25 ranking over visible chunks.
+- `Memory` with `Remember`, `Recall`, `Forget` and `Clear`: agent memory in one namespace with recency weighting and optional TTL.
