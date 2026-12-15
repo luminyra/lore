@@ -1,3 +1,5 @@
+<img align="right" src="https://images.luminyra.dev/luminyra/github/lore/logo-v5.webp" alt="An open book with a coral ribbon bookmark." width="96" height="96">
+
 # lore
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/luminyra/lore.svg)](https://pkg.go.dev/github.com/luminyra/lore)
@@ -14,6 +16,8 @@ lore searches what your service accumulates, such as chat messages, documents an
 - **Chunking.** Long texts are split at paragraph and sentence boundaries, including Chinese and Japanese punctuation, with some overlap between chunks.
 - **Agent memory.** `Memory` gives an agent `Remember` and `Recall` in its own namespace, with recent memories ranked higher.
 - **An in-memory store** with the same behavior, for tests and examples.
+
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/lore/cover.webp" alt="A magnifying glass picks out a highlighted passage in an open book." width="640"></p>
 
 ## Contents
 
@@ -156,6 +160,8 @@ err = idx.SetAccess(ctx, "docs", "plan", nil)                              // on
 `SetAccess` changes only the labels. A search that starts after it returns uses the new labels, with no index rebuild in between: see [Access control](#access-control).
 
 ### Search
+
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/lore/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/lore/demo.webp" alt="Ann searches in English and Chinese. Both shared messages match their respective queries. Bob’s private note never appears in her results." width="760"></a></p>
 
 ```go
 hits, err := idx.Search(ctx, lore.Query{
