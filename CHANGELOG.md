@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
+Released as `v0.1.0`.
+
 ### Added
 
 - `Index` with `Upsert`, `Delete`, `DeleteScope`, `SetAccess`, `Get`, `Purge` and `Search`: keyword, vector and hybrid search with reciprocal rank fusion, filters by namespace (with `/*` prefixes), owner, metadata and creation time, relevance or newest-first order, and paging.
