@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-19
+
+Released as `v0.1.1`.
+
+### Changed
+
+- lore requires cask v0.6.0 and the latest releases of its other dependencies.
+
 ## [0.1.0] - 2026-12-15
 
 Released as `v0.1.0`.
