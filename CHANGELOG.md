@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+Released as `v0.2.0`.
+
+### Added
+
+- `MaxOffset`, the largest `Query.Offset`.
+
+### Changed
+
+- `Query.Offset` is at most `MaxOffset` (10,000) instead of 100,000. Each retriever reads `Offset+Limit` candidates, and a deeper page made pgvector read about 400,000 rows and exact vector search sort them all in memory. Page further with `Sort: Newest` and `Before`.
+- The `Upsert` doc comment states that a batch is written document by document; wrap it in a cask transaction on PostgreSQL to make it atomic.
+
 ## [0.1.1] - 2026-12-19
 
 Released as `v0.1.1`.

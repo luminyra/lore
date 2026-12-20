@@ -203,9 +203,9 @@ func (s *PostgresStore) Migrate(ctx context.Context) error {
 	version := ""
 	if mode != VectorExact {
 		version, err = s.extension(ctx, mode == VectorPgvector || s.opts.CreateExtension)
-		var create createError
+		_, create := errors.AsType[createError](err)
 		switch {
-		case err != nil && (mode == VectorPgvector || !errors.As(err, &create)):
+		case err != nil && (mode == VectorPgvector || !create):
 			return errs.Wrap(err, "lore: migrate: pgvector")
 		case version == "":
 			if mode == VectorPgvector {

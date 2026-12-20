@@ -73,10 +73,16 @@ func TestQueryValidate(t *testing.T) {
 		"limit":         func(q *Query) { q.Limit = MaxLimit + 1 },
 		"negative":      func(q *Query) { q.Limit = -1 },
 		"offset":        func(q *Query) { q.Offset = -1 },
+		"deep offset":   func(q *Query) { q.Offset = MaxOffset + 1 },
 		"newest vector": func(q *Query) { q.Sort, q.Mode = Newest, Vector },
 		"empty":         func(q *Query) { q.Text = "  " },
 		"long":          func(q *Query) { q.Text = strings.Repeat("x", MaxValueBytes+1) },
 		"utf8":          func(q *Query) { q.Text = "\xff" },
+	}
+	deepest := base
+	deepest.Offset = MaxOffset
+	if err := deepest.Validate(); err != nil {
+		t.Errorf("offset MaxOffset: %v", err)
 	}
 	for name, mod := range mods {
 		q := base

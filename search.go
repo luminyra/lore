@@ -50,6 +50,11 @@ const (
 // MaxLimit is the most results one search returns.
 const MaxLimit = 1000
 
+// MaxOffset is the largest Query.Offset. Each retriever reads at least
+// Offset+Limit candidates, so deep pages cost more; page further with
+// Sort: Newest and Before.
+const MaxOffset = 10 * MaxLimit
+
 // Query is a search request. Namespaces is required, and Principals decides
 // what the caller may see: a document qualifies only if its Access holds
 // Public or one of the principals, or its Owner is one of them.
@@ -78,7 +83,7 @@ type Query struct {
 	After, Before time.Time
 	// Limit is the number of hits, 20 by default and at most MaxLimit.
 	Limit int
-	// Offset skips that many hits, for paging.
+	// Offset skips that many hits, for paging; at most MaxOffset.
 	Offset int
 }
 
@@ -121,7 +126,7 @@ func (q Query) Validate() error {
 		return invalid("unknown sort")
 	case q.Limit < 0 || q.Limit > MaxLimit:
 		return invalid("limit out of range")
-	case q.Offset < 0 || q.Offset > 100*MaxLimit:
+	case q.Offset < 0 || q.Offset > MaxOffset:
 		return invalid("offset out of range")
 	case q.Sort == Newest && (q.Mode == Vector || q.Mode == Hybrid):
 		return invalid("newest order needs a keyword search")

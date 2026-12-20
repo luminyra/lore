@@ -79,7 +79,10 @@ func (x *Index) now() time.Time { return x.opts.Now().UTC().Truncate(time.Micros
 // old or the new version. When only Owner, Access, Metadata, CreatedAt or
 // ExpiresAt changed, the text is not chunked or embedded again. All documents
 // are validated before any is written; embedding happens before writing, so
-// an Embedder error leaves the stored documents as they were.
+// an Embedder error leaves the stored documents as they were. The documents
+// are then written one after another, and a store error leaves the earlier
+// ones written; on PostgreSQL, call Upsert inside a cask transaction to make
+// a batch atomic.
 func (x *Index) Upsert(ctx context.Context, docs ...Document) error {
 	for _, d := range docs {
 		if err := d.Validate(); err != nil {
