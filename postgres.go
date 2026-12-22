@@ -1,6 +1,7 @@
 package lore
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/hex"
@@ -27,7 +28,7 @@ const (
 	VectorAuto VectorMode = iota
 	// VectorPgvector stores vectors in a pgvector column and searches them
 	// with pgvector's cosine distance, through an HNSW index when
-	// PostgresOptions.Dimensions is set. Migrate fails if the extension is
+	// PostgresOptions.Dimensions is set. CreateTables fails if the extension is
 	// unavailable.
 	VectorPgvector
 	// VectorExact stores vectors as bytea and compares the query with every
@@ -52,34 +53,34 @@ func (m VectorMode) String() string {
 // PostgresOptions configures a PostgresStore.
 type PostgresOptions struct {
 	// Table is the prefix of the two tables, <Table>_documents and
-	// <Table>_chunks, "lore" by default. It must be a lower-case SQL
-	// identifier.
+	// <Table>_chunks, "lore" by default: up to 40 ASCII letters,
+	// digits and underscores, without a schema.
 	Table string
 	// Vector selects how vectors are stored. See VectorMode.
 	Vector VectorMode
 	// Dimensions fixes the length of a pgvector column, which an HNSW index
 	// requires. Zero leaves the column unsized and searches without an index.
 	Dimensions int
-	// CreateExtension lets Migrate run CREATE EXTENSION vector when the
-	// server offers pgvector but the database has not installed it. That
+	// CreateExtension lets CreateTables run CREATE EXTENSION vector when
+	// the server offers pgvector but the database has not installed it. That
 	// needs the CREATE privilege on the database.
 	CreateExtension bool
 }
 
 // PostgresStore keeps documents in PostgreSQL through cask. Keyword search
 // uses a tsvector of lore's own terms with a GIN index; vector search uses
-// pgvector or an exact scan. Call Migrate before use.
+// pgvector or an exact scan. Call CreateTables before use.
 type PostgresStore struct {
 	db        *cask.DB
 	opts      PostgresOptions
 	docs      string
 	chunks    string
-	mode      atomic.Uint32 // a VectorMode; VectorAuto until Migrate succeeds
+	mode      atomic.Uint32 // a VectorMode; VectorAuto until CreateTables succeeds
 	iterative atomic.Bool   // pgvector 0.8 or later: iterative index scans
 }
 
 // NewPostgresStore returns a store on db, which must use the cask.Postgres
-// dialect. It does not touch the database; call Migrate.
+// dialect. It does not touch the database; call CreateTables.
 func NewPostgresStore(db *cask.DB, opts PostgresOptions) (*PostgresStore, error) {
 	if db == nil {
 		return nil, invalid("nil cask.DB")
@@ -87,12 +88,15 @@ func NewPostgresStore(db *cask.DB, opts PostgresOptions) (*PostgresStore, error)
 	if !db.Dialect().Is(cask.Postgres) {
 		return nil, invalid("PostgresStore needs the cask.Postgres dialect")
 	}
-	if opts.Table == "" {
-		opts.Table = "lore"
+	opts.Table = cmp.Or(opts.Table, "lore")
+	switch schema, _, err := cask.SplitName(opts.Table, 40); {
+	case err != nil:
+		return nil, invalid("table: " + err.Error())
+	case schema != "":
+		return nil, invalid("table " + strconv.Quote(opts.Table) + " has a schema: use the connection's search_path")
 	}
-	if !lowerIdent(opts.Table) || len(opts.Table) > 40 {
-		return nil, invalid("bad table prefix " + strconv.Quote(opts.Table))
-	}
+	// As PostgreSQL folds it, so that every spelling takes the same lock.
+	opts.Table = strings.ToLower(opts.Table)
 	if opts.Vector > VectorExact {
 		return nil, invalid("unknown vector mode")
 	}
@@ -102,20 +106,11 @@ func NewPostgresStore(db *cask.DB, opts PostgresOptions) (*PostgresStore, error)
 	return &PostgresStore{db: db, opts: opts, docs: opts.Table + "_documents", chunks: opts.Table + "_chunks"}, nil
 }
 
-func lowerIdent(s string) bool {
-	for i, c := range []byte(s) {
-		if !(c == '_' || c >= 'a' && c <= 'z' || i > 0 && c >= '0' && c <= '9') {
-			return false
-		}
-	}
-	return s != ""
-}
-
-// VectorMode returns the mode Migrate settled on, or VectorAuto before it
+// VectorMode returns the mode CreateTables settled on, or VectorAuto before it
 // has run.
 func (s *PostgresStore) VectorMode() VectorMode { return VectorMode(s.mode.Load()) }
 
-// Schema returns the statements Migrate runs for a mode, for review or for
+// Schema returns the statements CreateTables runs for a mode, for review or for
 // a migration tool. mode must be VectorPgvector or VectorExact.
 func (s *PostgresStore) Schema(mode VectorMode) ([]string, error) {
 	var column string
@@ -176,14 +171,15 @@ func (s *PostgresStore) sql(q string) string {
 	return strings.NewReplacer("{docs}", s.docs, "{chunks}", s.chunks).Replace(q)
 }
 
-// Migrate creates the tables and indexes if they do not exist and settles
-// the vector mode. It is safe to run concurrently from several instances
-// and on every start.
-func (s *PostgresStore) Migrate(ctx context.Context) error {
+// CreateTables creates the tables and indexes if they do not exist and
+// settles the vector mode, so call it on every start, also when a migration
+// tool has run the statements of Schema. It is safe to run concurrently
+// from several instances.
+func (s *PostgresStore) CreateTables(ctx context.Context) error {
 	mode := s.opts.Vector
 	column, err := s.embeddingType(ctx)
 	if err != nil {
-		return errs.Wrap(err, "lore: migrate")
+		return errs.Wrap(err, "lore: create tables")
 	}
 	switch {
 	case column == "bytea":
@@ -206,10 +202,10 @@ func (s *PostgresStore) Migrate(ctx context.Context) error {
 		_, create := errors.AsType[createError](err)
 		switch {
 		case err != nil && (mode == VectorPgvector || !create):
-			return errs.Wrap(err, "lore: migrate: pgvector")
+			return errs.Wrap(err, "lore: create tables: pgvector")
 		case version == "":
 			if mode == VectorPgvector {
-				return errs.Wrap(ErrInvalid, "lore: migrate: pgvector is not installed")
+				return errs.Wrap(ErrInvalid, "lore: create tables: pgvector is not installed")
 			}
 			mode = VectorExact
 		default:
@@ -229,7 +225,7 @@ func (s *PostgresStore) Migrate(ctx context.Context) error {
 		return nil
 	})
 	if err != nil {
-		return errs.Wrap(err, "lore: migrate")
+		return errs.Wrap(err, "lore: create tables")
 	}
 	s.iterative.Store(atLeast(version, 0, 8))
 	s.mode.Store(uint32(mode))

@@ -46,7 +46,7 @@ func pgFactory(env string, opts PostgresOptions, want VectorMode) storeFactory {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Migrate(t.Context()); err != nil {
+		if err := s.CreateTables(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		if s.VectorMode() != want {
@@ -67,17 +67,17 @@ func TestIntegrationPlainPostgres(t *testing.T) {
 	t.Run("pgvector unavailable", func(t *testing.T) {
 		db := integrationDB(t, "POSTGRES_DSN")
 		s, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_nopgv", Vector: VectorPgvector})
-		if err := s.Migrate(t.Context()); err == nil {
-			t.Fatal("Migrate succeeded without pgvector")
+		if err := s.CreateTables(t.Context()); err == nil {
+			t.Fatal("CreateTables succeeded without pgvector")
 		}
 	})
-	t.Run("concurrent migrate", func(t *testing.T) {
+	t.Run("concurrent start", func(t *testing.T) {
 		db := integrationDB(t, "POSTGRES_DSN")
 		errc := make(chan error, 4)
 		for range 4 {
 			go func() {
 				s, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_conc"})
-				errc <- s.Migrate(t.Context())
+				errc <- s.CreateTables(t.Context())
 			}()
 		}
 		for range 4 {
@@ -103,26 +103,26 @@ func TestIntegrationPgvector(t *testing.T) {
 		db := integrationDB(t, "PGVECTOR_DSN")
 		ctx := t.Context()
 		s, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_keep", Vector: VectorExact})
-		if err := s.Migrate(ctx); err != nil {
+		if err := s.CreateTables(ctx); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DROP TABLE lore_keep_chunks, lore_keep_documents")
 		auto, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_keep"})
-		if err := auto.Migrate(ctx); err != nil || auto.VectorMode() != VectorExact {
+		if err := auto.CreateTables(ctx); err != nil || auto.VectorMode() != VectorExact {
 			t.Fatal(auto.VectorMode(), err)
 		}
 		pgv, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_keep", Vector: VectorPgvector})
-		if err := pgv.Migrate(ctx); !errors.Is(err, ErrInvalid) {
+		if err := pgv.CreateTables(ctx); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
 		sized, _ := NewPostgresStore(db, PostgresOptions{Table: "lore_sized", Vector: VectorPgvector, Dimensions: 8})
-		if err := sized.Migrate(ctx); err != nil {
+		if err := sized.CreateTables(ctx); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DROP TABLE lore_sized_chunks, lore_sized_documents")
 		for _, o := range []PostgresOptions{{Table: "lore_sized", Vector: VectorExact}, {Table: "lore_sized", Dimensions: 16}} {
 			other, _ := NewPostgresStore(db, o)
-			if err := other.Migrate(ctx); !errors.Is(err, ErrInvalid) {
+			if err := other.CreateTables(ctx); !errors.Is(err, ErrInvalid) {
 				t.Fatal(o, err)
 			}
 		}

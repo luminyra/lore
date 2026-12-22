@@ -18,8 +18,8 @@ var (
 	// ErrNoVectors reports a vector or hybrid search on an Index without an
 	// Embedder and without a query vector.
 	ErrNoVectors = errs.Sentinel("lore: vector search needs an embedder", errs.Code.Attr("LORE_NO_VECTORS"))
-	// ErrNotMigrated reports a PostgresStore used before Migrate succeeded.
-	ErrNotMigrated = errs.Sentinel("lore: call PostgresStore.Migrate first", errs.Code.Attr("LORE_NOT_MIGRATED"))
+	// ErrNotMigrated reports a PostgresStore used before CreateTables succeeded.
+	ErrNotMigrated = errs.Sentinel("lore: call PostgresStore.CreateTables first", errs.Code.Attr("LORE_NOT_MIGRATED"))
 )
 
 func invalid(msg string) error {

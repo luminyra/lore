@@ -239,13 +239,13 @@ store, err := lore.NewPostgresStore(db, lore.PostgresOptions{
 	Dimensions:      1536,               // sizes the pgvector column and enables HNSW
 	CreateExtension: true,               // allow CREATE EXTENSION vector
 })
-if err := store.Migrate(ctx); err != nil { // idempotent; run at start-up
+if err := store.CreateTables(ctx); err != nil { // idempotent; run at start-up
 	return err
 }
 idx, err := lore.New(lore.Options{Store: store, Embedder: embedder})
 ```
 
-Any `database/sql` driver for PostgreSQL works, such as `github.com/jackc/pgx/v5/stdlib`. `Migrate` creates the tables and indexes if they are missing. It takes an advisory lock, so several instances can start at once. If your deployment runs migrations with a separate tool, use the statements from `store.Schema(lore.VectorPgvector)` or `store.Schema(lore.VectorExact)` and still call `Migrate` at start-up, where it finds the tables and settles the mode. Calling the store before `Migrate` returns `ErrNotMigrated`.
+Any `database/sql` driver for PostgreSQL works, such as `github.com/jackc/pgx/v5/stdlib`. `CreateTables` creates the tables and indexes if they are missing. It takes an advisory lock, so several instances can start at once. If your deployment runs migrations with a separate tool, use the statements from `store.Schema(lore.VectorPgvector)` or `store.Schema(lore.VectorExact)` and still call `CreateTables` at start-up, where it finds the tables and settles the mode. Calling the store before `CreateTables` returns `ErrNotMigrated`.
 
 lore's operations join a cask transaction in the context, so a document can be indexed in the same transaction as the business row it describes:
 
@@ -329,7 +329,7 @@ Indexes: GIN on `access`, on `terms`, and on `(owner, namespace)`; B-tree on `(n
 | `VectorExact` | `bytea` (little-endian float32) | streams the visible vectors and computes cosine similarity in Go, then fetches the best chunks | there is no extension, or up to roughly 50,000 visible chunks per search |
 | `VectorAuto` | | pgvector if the extension is installed, or can be created with `CreateExtension`; exact otherwise | the default |
 
-An existing table keeps the mode it was created with. A different explicit mode, or a different `Dimensions`, makes `Migrate` fail with `ErrInvalid`. `store.VectorMode()` reports the mode in use.
+An existing table keeps the mode it was created with. A different explicit mode, or a different `Dimensions`, makes `CreateTables` fail with `ErrInvalid`. `store.VectorMode()` reports the mode in use.
 
 HNSW is approximate, and pgvector applies the access and namespace conditions after the index scan. With pgvector 0.8 or later, lore enables `hnsw.iterative_scan = relaxed_order` for the search, so the scan keeps going until it has enough visible rows. With older versions, a query whose caller sees only a small part of a large table can return fewer hits than `Limit`. Exact mode never misses.
 
@@ -390,7 +390,7 @@ A search ranks every chunk that matches and is visible, so its cost grows with t
 | `New(Options) (*Index, error)` | An index over a store, with an optional embedder |
 | `Index.Upsert`, `Delete`, `DeleteScope`, `SetAccess`, `Get`, `Purge` | Write, remove, share and read documents |
 | `Index.Search(ctx, Query) ([]Hit, error)` | Keyword, vector or hybrid search with access control |
-| `NewPostgresStore(*cask.DB, PostgresOptions)`, `Migrate`, `Schema`, `VectorMode` | The PostgreSQL store |
+| `NewPostgresStore(*cask.DB, PostgresOptions)`, `CreateTables`, `Schema`, `VectorMode` | The PostgreSQL store |
 | `NewMemStore()` | The in-memory store |
 | `Embedder`, `EmbedFunc` | Plug in an embedding model |
 | `NewMemory(*Index, MemoryOptions)`, `Remember`, `Recall`, `Forget`, `Clear` | Agent memory with recency |

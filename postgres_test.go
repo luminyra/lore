@@ -12,7 +12,7 @@ import (
 	"github.com/luminyra/cask"
 )
 
-// pgScript answers the statements of Migrate and of the store's methods.
+// pgScript answers the statements of CreateTables and of the store's methods.
 type pgScript struct {
 	column     string // existing embedding column type, "" for none
 	version    string // installed pgvector version, "" for none
@@ -59,7 +59,7 @@ func migrated(t *testing.T, opts PostgresOptions, script *pgScript) (*PostgresSt
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Migrate(t.Context()); err != nil {
+	if err := s.CreateTables(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return s, f
@@ -81,6 +81,7 @@ func TestNewPostgresStoreValidates(t *testing.T) {
 		"dialect":     {lite, PostgresOptions{}},
 		"table":       {db, PostgresOptions{Table: "Bad-Name"}},
 		"digit first": {db, PostgresOptions{Table: "1lore"}},
+		"schema":      {db, PostgresOptions{Table: "app.lore"}},
 		"long table":  {db, PostgresOptions{Table: strings.Repeat("a", 41)}},
 		"mode":        {db, PostgresOptions{Vector: 9}},
 		"dimensions":  {db, PostgresOptions{Dimensions: -1}},
@@ -89,7 +90,7 @@ func TestNewPostgresStoreValidates(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	s, err := NewPostgresStore(db, PostgresOptions{Table: "my_lore2"})
+	s, err := NewPostgresStore(db, PostgresOptions{Table: "My_Lore2"}) // folded, as PostgreSQL does
 	if err != nil || s.docs != "my_lore2_documents" || s.VectorMode() != VectorAuto {
 		t.Fatal(s, err)
 	}
@@ -130,7 +131,7 @@ func TestPostgresSchema(t *testing.T) {
 	}
 }
 
-func TestPostgresMigrate(t *testing.T) {
+func TestPostgresCreateTables(t *testing.T) {
 	cases := []struct {
 		name      string
 		opts      PostgresOptions
@@ -159,7 +160,7 @@ func TestPostgresMigrate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db, f := newFakeDB(t, tc.script.respond)
 			s, _ := NewPostgresStore(db, tc.opts)
-			err := s.Migrate(t.Context())
+			err := s.CreateTables(t.Context())
 			if tc.err != nil {
 				if !errors.Is(err, tc.err) || s.VectorMode() != VectorAuto {
 					t.Fatal(err, s.VectorMode())

@@ -8,6 +8,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** `PostgresStore.Migrate` is now `PostgresStore.CreateTables`, the name that the other Luminyra libraries use. It does the same; rename the call.
+- `PostgresOptions.Table` may contain upper-case letters, which are folded to lower case as PostgreSQL does.
+- Requires the cask release after v0.7.0, for `cask.SplitName`.
 - On PostgreSQL, searches over namespace patterns match them with an escaped `LIKE` each instead of `starts_with`, whose selectivity the planner cannot estimate, so broad patterns such as `acme/*` keep using the full-text and HNSW indexes. Results are the same.
 - PostgreSQL searches set `plan_cache_mode = force_custom_plan` for their transaction, so a prepared statement is not reused with a generic plan that ignores the terms and namespaces. Keyword searches now run in a read-only transaction for it, three more round trips; in a transaction of the caller's, the setting lasts until it ends. On a cask replica, which runs no transactions, keyword searches go without the setting.
 
