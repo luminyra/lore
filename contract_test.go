@@ -281,6 +281,29 @@ func runContract(t *testing.T, newStore storeFactory) {
 		}
 	})
 
+	t.Run("namespace prefixes are literal", func(t *testing.T) {
+		f := newFixture(t, newStore, true)
+		for _, ns := range []string{"a_b/x", "acb/x", "a%b/x", "acccb/x", `a\b/x`, `a\\b/x`, "A_B/x"} {
+			f.upsert(Document{Namespace: ns, ID: ns, Access: []string{Public}, Text: "database"})
+		}
+		for _, tc := range []struct {
+			patterns []string
+			want     string
+		}{
+			{[]string{"a_b/*"}, "a_b/x"},
+			{[]string{"a%b/*"}, "a%b/x"},
+			{[]string{`a\b/*`}, `a\b/x`},
+			{[]string{`a\\b/*`}, `a\\b/x`},
+			{[]string{"a_b/*", "a%b/*", "acb/x"}, "a%b/x,a_b/x,acb/x"},
+		} {
+			for _, mode := range []Mode{Keyword, Vector} {
+				if got := sortedIDs(f.search(Query{Namespaces: tc.patterns, Text: "database", Mode: mode})); got != tc.want {
+					t.Errorf("mode %d %q: got %q, want %q", mode, tc.patterns, got, tc.want)
+				}
+			}
+		}
+	})
+
 	t.Run("filters order and paging", func(t *testing.T) {
 		f := newFixture(t, newStore, false)
 		f.upsert(chatDocs()...)

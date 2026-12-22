@@ -287,7 +287,7 @@ func TestPostgresWritesAndReads(t *testing.T) {
 	if err != nil || len(hits) != 1 || marked(hits[0].Snippet) != "the [body] text" || hits[0].Document.Fields["f"] != "v" {
 		t.Fatal(hits, err)
 	}
-	if !has(lastQuery, "ts_rank", "starts_with(d.namespace, p.prefix)", "d.owner = $", "d.created_at >= $", "d.created_at < $", "d.metadata @>", "ORDER BY score DESC") {
+	if !has(lastQuery, "ts_rank", "d.namespace LIKE $", "d.owner = $", "d.created_at >= $", "d.created_at < $", "d.metadata @>", "ORDER BY score DESC") {
 		t.Fatal(lastQuery)
 	}
 	q.Sort, q.Match = Newest, Any
@@ -370,6 +370,26 @@ func TestPostgresFailures(t *testing.T) {
 				t.Fatal(errsSeen)
 			}
 		})
+	}
+}
+
+func TestPostgresKeywordPlansForItsArguments(t *testing.T) {
+	script := &pgScript{rows: func(string, map[string]driver.Value) fakeResult { return fakeResult{cols: hitColumns} }}
+	s, f := migrated(t, PostgresOptions{}, script)
+	idx, _ := New(Options{Store: s})
+	q := Query{Namespaces: []string{"n/*"}, Text: "x"}
+	const setting = "SET LOCAL plan_cache_mode = force_custom_plan"
+	count := func() int { return strings.Count(strings.Join(f.statements(), "\n"), setting) }
+	if _, err := idx.Search(t.Context(), q); err != nil || count() != 1 {
+		t.Fatal(count(), err)
+	}
+	// A replica runs no transactions, so the search goes without the setting.
+	if _, err := idx.Search(s.db.OnReplica(t.Context()), q); err != nil || count() != 1 {
+		t.Fatal(count(), err)
+	}
+	script.failOn = setting
+	if _, err := idx.Search(t.Context(), q); !errors.Is(err, errFake) {
+		t.Fatal(err)
 	}
 }
 

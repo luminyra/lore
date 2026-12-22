@@ -586,6 +586,9 @@ func (s *PostgresStore) purge(ctx context.Context, now time.Time) (int, error) {
 	return affected(res, err)
 }
 
+// likeEscaper escapes the wildcards of a LIKE pattern.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 // where renders a filter as SQL conditions on the documents alias d. The
 // visibility condition is always present.
 func (s *PostgresStore) where(f filter, args cask.Args) string {
@@ -600,9 +603,11 @@ func (s *PostgresStore) where(f filter, args cask.Args) string {
 	if len(f.ns.exact) > 0 {
 		ns, args["ns"] = append(ns, "d.namespace = ANY(CAST(@ns AS text[]))"), textArray(f.ns.exact)
 	}
-	if len(f.ns.prefixes) > 0 {
-		ns = append(ns, "EXISTS (SELECT 1 FROM unnest(CAST(@prefixes AS text[])) AS p(prefix) WHERE starts_with(d.namespace, p.prefix))")
-		args["prefixes"] = textArray(f.ns.prefixes)
+	for i, prefix := range f.ns.prefixes {
+		// The planner estimates LIKE from the column's statistics when it
+		// knows the pattern (see read), and starts_with never.
+		name := "prefix" + strconv.Itoa(i)
+		ns, args[name] = append(ns, "d.namespace LIKE @"+name), likeEscaper.Replace(prefix)+"%"
 	}
 	conds = append(conds, "("+strings.Join(ns, " OR ")+")")
 	if f.owner != "" {
@@ -672,7 +677,15 @@ FROM (
 WHERE rn = 1
 ORDER BY ` + order + ` LIMIT @limit`
 	}
-	rows, err := s.db.List[chunkHit](ctx, s.sql(query), args)
+	var rows []chunkHit
+	list := func(ctx context.Context) (err error) {
+		rows, err = s.db.List[chunkHit](ctx, s.sql(query), args)
+		return err
+	}
+	err := s.read(ctx, list)
+	if errors.Is(err, cask.ErrReadOnly) {
+		err = list(ctx) // cask runs no transactions on a replica
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -691,12 +704,21 @@ func (s *PostgresStore) nearest(ctx context.Context, f filter, vec []float32, k 
 }
 
 // read runs fn in a read-only repeatable-read transaction, or in the
-// transaction ctx already carries.
+// transaction ctx already carries. Its statements are planned for their
+// arguments: the generic plan PostgreSQL may otherwise reuse for a prepared
+// statement guesses how common the terms and namespaces are, and can read
+// twenty times the pages.
 func (s *PostgresStore) read(ctx context.Context, fn func(context.Context) error) error {
-	if s.db.TxOf(ctx) != nil {
-		return s.db.Tx(ctx, fn)
+	planned := func(ctx context.Context) error {
+		if _, err := s.db.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
+			return err
+		}
+		return fn(ctx)
 	}
-	return s.db.TxWith(ctx, sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, fn)
+	if s.db.TxOf(ctx) != nil {
+		return s.db.Tx(ctx, planned)
+	}
+	return s.db.TxWith(ctx, sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, planned)
 }
 
 func (s *PostgresStore) nearestPgvector(ctx context.Context, f filter, vec []float32, k int) ([]candidate, error) {

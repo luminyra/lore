@@ -336,7 +336,7 @@ HNSW is approximate, and pgvector applies the access and namespace conditions af
 ### A search, step by step
 
 1. The query is validated and its text turned into phrases.
-2. Each retriever asks the store for up to `max(Candidates, Offset+Limit)` documents, keeping the best chunk of each. `Candidates` is 100 by default. The keyword retriever runs one SQL statement that matches the `tsquery`, filters namespaces, visibility, expiry and the optional conditions, ranks, and picks each document's best chunk with a window function. The vector retriever filters the same way.
+2. Each retriever asks the store for up to `max(Candidates, Offset+Limit)` documents, keeping the best chunk of each. `Candidates` is 100 by default. The keyword retriever runs one SQL statement that matches the `tsquery`, filters namespaces, visibility, expiry and the optional conditions, ranks, and picks each document's best chunk with a window function. The vector retriever filters the same way. Both run in a read-only transaction with `plan_cache_mode = force_custom_plan`, or set it in the transaction you pass, so that PostgreSQL plans each search for its terms and namespaces. Keyword searches on a cask replica run without a transaction; set `plan_cache_mode` in the replica's connection string there.
 3. lore checks every candidate against the caller's principals in Go, as a second line of defense.
 4. With both retrievers, results are fused by reciprocal rank fusion, `Σ 1/(k + rank)` with `k = 60`. Ties go to the newest document.
 5. The page is cut out and snippets are built from each hit's chunk.
