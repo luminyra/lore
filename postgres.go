@@ -84,7 +84,7 @@ func NewPostgresStore(db *cask.DB, opts PostgresOptions) (*PostgresStore, error)
 	if db == nil {
 		return nil, invalid("nil cask.DB")
 	}
-	if db.Dialect().Name() != cask.Postgres.Name() {
+	if !db.Dialect().Is(cask.Postgres) {
 		return nil, invalid("PostgresStore needs the cask.Postgres dialect")
 	}
 	if opts.Table == "" {
