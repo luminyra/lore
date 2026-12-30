@@ -19,7 +19,8 @@ fmt: ## Format Go files
 	gofmt -w .
 
 fmt-check: ## Check formatting
-	@test -z "$$(gofmt -l .)"
+	@files="$$(gofmt -l .)" || exit 1; \
+	test -z "$$files" || { echo "Run gofmt on:"; echo "$$files"; exit 1; }
 
 TIDY = GOWORK=off $(GO) mod tidy -diff
 
@@ -30,10 +31,11 @@ vet: ## Run static analysis in every module
 	$(call in_modules,$(GO) vet ./...)
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
-	@status=0; for mod in $$(find . -name go.mod -not -path './.git/*' | sort); do \
-		dir=$$(dirname "$$mod"); out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
-		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
-	done; exit $$status
+	@test -f go.mod && find . -name go.mod -not -path './.git/*' -exec sh -c ' \
+		status=0; for mod do \
+			dir=$${mod%/*}; out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
+			if [ -n "$$out" ]; then printf "%s\n" "$$out"; status=1; fi; \
+		done; exit $$status' sh {} +
 
 test: ## Run tests
 	$(call in_modules,$(GO) test -count=1 ./...)
@@ -43,14 +45,22 @@ cover: ## Verify coverage with randomized race tests in each module
 	for module in $(MODULES); do (cd "$$module" && \
 		pkg=. && if [ "$$module" = "." ]; then pkg=./...; fi && \
 		$(GO) test -race -shuffle=on -count=1 -coverpkg="$$pkg" -coverprofile="$$tmp/cover" ./... && \
-		$(GO) tool cover -func="$$tmp/cover" | awk -v min="$(COVER_MIN)" '/^total:/ { print; exit ($$NF+0 < min) }'); done
+		$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report" && \
+		awk -v min="$(COVER_MIN)" '/^total:/ { print; ok = ($$NF+0 >= min) } END { exit !ok }' "$$tmp/report"); done
 
 vuln: ## Scan for reachable vulnerabilities
 	$(call in_modules,govulncheck ./...)
 
 
+# Discover targets in the compiled test binary. Go only warns for unmatched -fuzz.
+fuzz: export FUZZ_RUN = sh -ec 'names=$$("$$1" -test.list=^Fuzz); \
+	[ -n "$$names" ] || { echo "No fuzz targets found" >&2; exit 1; }; \
+	for name in $${FUZZ:-$$names}; do \
+		echo "$$names" | grep -Fx -- "$$name" || { echo "Unknown fuzz target $$name" >&2; exit 1; }; \
+		"$$@" -test.fuzz="^$$name$$"; \
+	done' fuzz
 fuzz: ## Fuzz the tokenizer, snippets and chunker for FUZZTIME
-	$(GO) test -run='^$$' -fuzz='^FuzzTokenize$$' -fuzztime=$(FUZZTIME) .
+	$(GO) test -exec="$$FUZZ_RUN" -run='^$$' -fuzz=. -fuzztime=$(FUZZTIME) .
 
 check: fmt-check tidy vet fix cover fuzz ## Run the repository checks
 
